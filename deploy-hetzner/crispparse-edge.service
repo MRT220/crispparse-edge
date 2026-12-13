@@ -1,0 +1,23 @@
+[Unit]
+Description=CrispParse Verified Ingestion & GoldMarkLabs PQC Edge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/crispparse-edge
+Environment="PYTHONUNBUFFERED=1"
+ExecStart=/opt/crispparse-edge/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8091 --workers 2
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/crispparse-edge
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

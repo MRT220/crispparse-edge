@@ -1,0 +1,16 @@
+crispparse.com, www.crispparse.com {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        -Server
+    }
+
+    @wellknown path /.well-known/* /llms.txt
+    header @wellknown Cache-Control "public, max-age=60"
+
+    reverse_proxy 127.0.0.1:8091
+}
