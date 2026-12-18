@@ -4,7 +4,7 @@ from typing import Any
 from urllib.parse import urlparse
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from markitdown import MarkItDown, StreamInfo
 from pydantic import BaseModel
 
@@ -13,7 +13,11 @@ try:
 except ImportError:
     BeautifulSoup = None
 
-GML_DIR = os.path.expanduser("~/gml-pqc-attest")
+GML_DIR = os.environ.get("GML_ATTEST_DIR") or (
+    "/opt/gml-pqc-attest"
+    if os.path.isdir("/opt/gml-pqc-attest")
+    else os.path.expanduser("~/gml-pqc-attest")
+)
 if GML_DIR not in sys.path:
     sys.path.insert(0, GML_DIR)
 
@@ -53,6 +57,23 @@ AUDIT_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 md_engine = MarkItDown(enable_plugins=False)
 app = FastAPI(title="CrispParse Verified Ingestion Edge", docs_url=None, redoc_url=None)
+
+ASSETS_DIR = "/var/www/crispparse.com/assets"
+
+@app.get("/assets/{asset_name:path}")
+def serve_public_asset(asset_name: str):
+    root = os.path.realpath(ASSETS_DIR)
+    target = os.path.realpath(os.path.join(root, asset_name))
+    if not target.startswith(root + os.sep) or not os.path.isfile(target):
+        raise HTTPException(status_code=404, detail="Asset not found")
+    return FileResponse(target)
+
+@app.get("/favicon.png")
+def serve_favicon():
+    fav = "/var/www/crispparse.com/favicon.png"
+    if not os.path.isfile(fav):
+        raise HTTPException(status_code=404, detail="Favicon not found")
+    return FileResponse(fav)
 
 INJECTION_PATTERNS = [
     re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?", re.I),
@@ -567,7 +588,7 @@ footer a{color:var(--cyan);text-decoration:none}
   </div>
 </nav>
 <div class="wrap">
-  <span class="badge">GoldMarkLabs &bull; gml-root-2026-v1 &bull; Ed25519 + NIST ML-DSA-65</span>
+  <span class="badge">GoldMarkLabs &bull; gml-root-2026-v1 &bull; Ed25519 + ML-DSA-65 (V1 Edge)</span>
   <h1>CrispParse Verified Ingestion &amp; Agent Exposure Edge</h1>
   <p class="sub">Zero-trust Markdown conversion, hidden-Unicode &amp; prompt-injection neutralization, bounded Merkle audit log, and offline C2PA 2.5 receipts.</p>
   <div class="links">
@@ -606,7 +627,7 @@ footer a{color:var(--cyan);text-decoration:none}
   </div>
   <div class="card full">
     <h2>3. Zero-Trust Receipt &amp; Scorecard Verifier</h2>
-    <p class="sub" style="font-size:13px;margin-bottom:8px">Upload or paste any <code>crispparse-c2pa-receipt.json</code> or <code>gml-audit-scorecard.json</code> to verify SHA-256 digest + Ed25519 + NIST ML-DSA-65 signatures.</p>
+    <p class="sub" style="font-size:13px;margin-bottom:8px">Upload or paste any <code>crispparse-c2pa-receipt.json</code> or <code>gml-audit-scorecard.json</code> to verify SHA-256 digest + Ed25519 + ML-DSA-65 signatures (GML-HYBRID-PQC-V1 edge; verify V3 scorecards on radar.goldmarklabs.com/verify).</p>
     <input type="file" id="verFile" accept=".json,application/json" onchange="loadVerFile(event)">
     <label>Signed JSON Envelope</label>
     <textarea id="verJson" rows="4" placeholder='{"schema_id":"GML-HYBRID-PQC-V1", ...}'></textarea>
@@ -616,8 +637,8 @@ footer a{color:var(--cyan);text-decoration:none}
   </div>
 </div>
 <footer>
-  <span>GoldMarkLabs &bull; Blackburn, BB1, UK &bull; <a href="mailto:ops@goldmarklabs.com">ops@goldmarklabs.com</a></span>
-  <span><a href="/">Engine v2.0</a> &bull; <a href="/docs">Docs</a> &bull; <a href="/security">Security</a> &bull; <a href="/verify">Verify</a> &bull; <a href="/status">Status</a> &bull; <a href="/terms">Terms</a></span>
+  <span>GoldMarkLabs &bull; Blackburn, United Kingdom &bull; <a href="mailto:ops@goldmarklabs.com">ops@goldmarklabs.com</a></span>
+  <span><a href="/">Engine v2.5</a> &bull; <a href="/docs">Docs</a> &bull; <a href="/security">Security</a> &bull; <a href="/verify">Verify</a> &bull; <a href="/status">Status</a> &bull; <a href="/terms">Terms</a></span>
 </footer>
 <script>
 let lastAudit=null, lastIngest=null;
@@ -650,13 +671,8 @@ async function runIngest(){
     const d=await r.json(); lastIngest=d.c2pa_receipt||d;
     if(!r.ok){meta.innerHTML='<span class="pill bad">Error '+r.status+'</span>';out.textContent=JSON.stringify(d,null,2);return;}
     meta.innerHTML=`<span class="pill ok">Injections: ${d.injections_neutralized}</span><span class="pill ok">Secrets: ${d.secrets_redacted}</span><span class="pill ok">Ledger #${d.ledger_seq}</span>`;
-    const preview=d.markdown.length>1800?d.markdown.slice(0,1800)+'
-
-...[truncated preview - full hash in receipt]...':d.markdown;
-    out.textContent=preview+'
-
---- RECEIPT ---
-'+JSON.stringify(d.c2pa_receipt,null,2);
+    const preview=d.markdown.length>1800?d.markdown.slice(0,1800)+'\n\n...[truncated preview - full hash in receipt]...':d.markdown;
+    out.textContent=preview+'\n\n--- RECEIPT ---\n'+JSON.stringify(d.c2pa_receipt,null,2);
     document.getElementById('verJson').value=JSON.stringify(lastIngest,null,2);
   }catch(e){meta.innerHTML='<span class="pill bad">Request Failed</span>';out.textContent=String(e);}
 }
@@ -671,7 +687,7 @@ async function runVerify(){
     const r=await fetch('/v1/pqc/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({receipt})});
     const d=await r.json();
     if(!r.ok){meta.innerHTML='<span class="pill bad">TAMPER / INVALID</span>';out.textContent=JSON.stringify(d,null,2);return;}
-    meta.innerHTML='<span class="pill ok">OFFLINE VALID: Ed25519 + NIST ML-DSA-65</span>';
+    meta.innerHTML='<span class="pill ok">OFFLINE VALID: Ed25519 + ML-DSA-65 (V1)</span>';
     out.textContent=JSON.stringify(d,null,2);
   }catch(e){meta.innerHTML='<span class="pill bad">Invalid JSON</span>';out.textContent=String(e);}
 }
@@ -727,11 +743,55 @@ def x402_manifest():
             }
         ],
         "endpoints": [
-            {"url": "https://api.crispparse.com/v1/extract/fast", "method": "POST", "unit_price_usdc": "0.00165", "attestation": "C2PA-2.5+ML-DSA-65"},
-            {"url": "https://api.crispparse.com/v1/extract", "method": "POST", "unit_price_usdc": "0.0066", "attestation": "C2PA-2.5+ML-DSA-65"},
-            {"url": "https://crispparse.com/v1/ingest", "method": "POST", "unit_price_usdc": "0", "tier": "free-rate-limited", "attestation": "C2PA-2.5+ML-DSA-65"},
+            {"url": "https://api.crispparse.com/v1/ingest", "method": "POST", "unit_price_usdc": "0.005", "attestation": "GML-HYBRID-PQC-V3"},
+            {"url": "https://api.crispparse.com/v1/extract", "method": "POST", "unit_price_usdc": "0.01", "attestation": "GML-HYBRID-PQC-V3"},
+            {"url": "https://horizon.crispparse.com/v1/horizon", "method": "POST", "unit_price_usdc": "0.02", "attestation": "GML-HYBRID-PQC-V3"},
+            {"url": "https://frontier.crispparse.com/v1/frontier", "method": "POST", "unit_price_usdc": "0.02", "attestation": "GML-HYBRID-PQC-V3"},
+            {"url": "https://api.crispparse.com/v1/x402/settle", "method": "POST", "tier": "settlement"},
             {"url": "https://crispparse.com/v1/audit", "method": "POST", "unit_price_usdc": "0", "tier": "free-rate-limited", "attestation": "GML-AUDIT-V1+ML-DSA-65"},
             {"url": "https://crispparse.com/v1/pqc/verify", "method": "POST", "unit_price_usdc": "0", "tier": "public-free"},
+        ],
+    }
+
+@app.get("/.well-known/agent-card.json")
+def a2a_agent_card_v1():
+    return {
+        "name": "CrispParse Verified Ingestion & Provenance Agent",
+        "description": "Converts web URLs and documents into prompt-injection-neutralized Markdown sealed with detached C2PA 2.5 post-quantum provenance receipts.",
+        "version": "2.5.0",
+        "provider": {"organization": "GoldMarkLabs", "url": "https://goldmarklabs.com"},
+        "supportedInterfaces": [
+            {"url": "https://api.crispparse.com/mcp", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"},
+            {"url": "https://crispparse.com/v1/ingest", "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0"},
+        ],
+        "capabilities": {"streaming": False, "pushNotifications": False, "extendedAgentCard": False},
+        "defaultInputModes": ["text/plain", "application/json"],
+        "defaultOutputModes": ["text/markdown", "application/json"],
+        "securitySchemes": {"bearerAuth": {"httpAuthSecurityScheme": {"scheme": "Bearer"}}},
+        "securityRequirements": [{"schemes": {"bearerAuth": {"list": []}}}],
+        "skills": [
+            {
+                "id": "verified_ingest",
+                "name": "Verified Web & Document Ingestion",
+                "description": "Sanitizes HTML/PDF/DOCX/XLSX/CSV into Markdown with detached C2PA 2.5 post-quantum attestation.",
+                "tags": ["extraction", "markdown", "c2pa", "pqc"],
+            },
+            {
+                "id": "domain_exposure_audit",
+                "name": "Domain AI & PQC Exposure Audit",
+                "description": "Evaluates a public origin for llms.txt, A2A AgentCard, x402 discovery, and post-quantum keys.",
+                "tags": ["security", "audit", "discovery", "pqc"],
+            },
+        ],
+    }
+
+@app.get("/.well-known/x402")
+def x402_fanout():
+    return {
+        "version": 1,
+        "resources": [
+            "https://api.crispparse.com/v1/extract/fast",
+            "https://api.crispparse.com/v1/extract",
         ],
     }
 
@@ -752,7 +812,7 @@ def mcp_discovery():
 def a2a_agent_card():
     return {
         "name": "CrispParse Verified Ingestion & Provenance Agent",
-        "description": "Converts web URLs and documents into prompt-injection-neutralized Markdown sealed with C2PA 2.5 and hybrid Ed25519 + NIST ML-DSA-65 receipts.",
+        "description": "Converts web URLs and documents into prompt-injection-neutralized Markdown sealed with C2PA 2.5 and hybrid Ed25519 + ML-DSA-65 receipts.",
         "url": "https://crispparse.com",
         "provider": {"organization": "GoldMarkLabs", "url": "https://goldmarklabs.com"},
         "version": "2.5.0",
@@ -788,7 +848,7 @@ def llms_txt():
         "## Core APIs\n"
         "- `POST /v1/ingest`: Converts HTML, PDF, DOCX, XLSX, CSV, or TXT into sanitized Markdown sealed with a C2PA 2.5 + ML-DSA-65 receipt.\n"
         "- `POST /v1/audit`: Scans a public domain for AI readiness and returns a signed GML-AUDIT-V1 scorecard.\n"
-        "- `POST /v1/verify`: Verifies any GML-HYBRID-PQC-V1 receipt or scorecard against gml-root-2026-v1.\n"
+        "- `POST /v1/verify`: Verifies any GML-HYBRID-PQC-V1 receipt against gml-root-2026-v1 (use radar.goldmarklabs.com/verify for V3 scorecards).\n"
         "- `GET /v1/ledger` & `GET /v1/ledger/verify`: Tamper-evident SHA-256 Merkle flight recorder.\n"
     )
 
