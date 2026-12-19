@@ -547,6 +547,7 @@ def index():
 <link rel="icon" type="image/png" sizes="192x192" href="/assets/crispparse-logo-192.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CrispParse &times; GoldMarkLabs | Post-Quantum Verified AI Edge</title>
+<link rel="canonical" href="https://crispparse.com/pqc">
 <style>
 :root{--bg:#070b14;--nav:rgba(7,11,20,.92);--card:#0f172a;--input:#06080c;--border:#1e293b;--gold:#d4af37;--cyan:#38bdf8;--link:#cbd5e1;--text:#e2e8f0;--title:#f8fafc;--muted:#94a3b8;--ok:#10b981;--bad:#ef4444}
 body.daylight{--bg:#f8fafc;--nav:rgba(248,250,252,.94);--card:#ffffff;--input:#f1f5f9;--border:#cbd5e1;--gold:#b45309;--cyan:#0284c7;--link:#334155;--text:#0f172a;--title:#020617;--muted:#475569;--ok:#059669;--bad:#dc2626}
