@@ -13,7 +13,7 @@ ssh "$TARGET" "mkdir -p /opt/crispparse-edge /opt/gml-pqc-attest/keys && chmod 7
 rsync -az --delete --exclude '.venv' --exclude '__pycache__' --exclude 'audit_reports' \
   ~/crispparse-edge/ "$TARGET:/opt/crispparse-edge/"
 
-rsync -az --exclude '__pycache__' \
+rsync -az --exclude '.venv' --exclude '__pycache__' \
   ~/gml-pqc-attest/ "$TARGET:/opt/gml-pqc-attest/"
 
 ssh "$TARGET" 'bash -s' << 'REMOTE'
